@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { PARK, PARKING_LOT } from './cityLayout'
 import { useGameStore } from '../store/useGameStore'
-import { getPlazaPavingTexture } from './surfaces/plazaPaving'
+import { getPlazaPavingTexture, PLAZA_SIZE, PLAZA_STONE } from './surfaces/plazaPaving'
 
 // Little flower clusters scattered on the park lawn: [x, z, color].
 const FLOWERS: [number, number, string][] = [
@@ -72,17 +72,15 @@ function Pond() {
   )
 }
 
-const PLAZA_SIZE = 42
-
 function PlazaPavement() {
-  const paving = getPlazaPavingTexture(PLAZA_SIZE)
+  const paving = getPlazaPavingTexture()
   return (
     <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} receiveShadow name="plaza-pavement">
       <planeGeometry args={[PLAZA_SIZE, PLAZA_SIZE]} />
       {paving ? (
         <meshStandardMaterial map={paving} roughness={0.92} />
       ) : (
-        <meshStandardMaterial color="#cfc9bd" />
+        <meshStandardMaterial color={PLAZA_STONE} roughness={0.92} />
       )}
     </mesh>
   )

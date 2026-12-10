@@ -1,5 +1,7 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { AssetManifestEntry } from '../assets/assetManifest'
+import { PLAZA_PALETTE } from './plazaPalette'
 
 /**
  * Central Plaza shopfront accents (graphics sprint, issue #71). Purely visual and kept OUT of
@@ -13,9 +15,9 @@ import type { AssetManifestEntry } from '../assets/assetManifest'
  * body's own colours. Every other reuse of the shop body is unaffected. (Issue #73 gave the Corner
  * Café its own authored body — see CornerCafe.tsx — so it no longer carries this accent.)
  */
-const SHOPFRONT_ACCENTS: Readonly<Record<string, string>> = {
-  building_shop_01: '#c8962c', // mustard
-  building_shop_02: '#6f8f5e', // sage
+const SHOPFRONT_ACCENTS: Readonly<Record<string, { color: string; name: string }>> = {
+  building_shop_01: { color: PLAZA_PALETTE.ochre, name: 'MINI MART' },
+  building_shop_02: { color: PLAZA_PALETTE.sage, name: 'BOOK NOOK' },
 }
 
 // Model-local placement on the shop body (`arch_shop_01.glb`, before the manifest scale),
@@ -30,51 +32,79 @@ const SLOPE_TILT = Math.atan2(2.64 - 2.3, 2.02 - 1.45)
 const SLOPE_LEN = Math.hypot(2.64 - 2.3, 2.02 - 1.45)
 const SLOPE = { y: 2.47 + 0.02, z: 1.735 + 0.012 }
 const VALANCE = { y: 2.15, z: 2.035, h: 0.3, d: 0.03 }
-const SIGN = { x: 0.2, w: 1.2, len: 0.4, lift: 0.018 }
-const SIGN_COLOR = '#f3ead8'
+const SIGN = { x: 0.2, w: 1.64, len: 0.41, lift: 0.032 }
 
-// Shared, created once per colour for the session (at most four materials and one geometry), so
-// mounting or streaming a shop never allocates per instance or per frame.
-const box = new THREE.BoxGeometry(1, 1, 1)
-const materials = new Map<string, THREE.MeshStandardMaterial>()
-function material(color: string): THREE.MeshStandardMaterial {
-  let m = materials.get(color)
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
-    materials.set(color, m)
+/** Decorative lettering on physical shop signs; gameplay labels remain separate. */
+export function shopSignMaterial(name: string, accent: string) {
+  let map: THREE.CanvasTexture | undefined
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 64
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = PLAZA_PALETTE.cream
+      ctx.fillRect(0, 0, 256, 64)
+      ctx.strokeStyle = accent
+      ctx.lineWidth = 3
+      ctx.strokeRect(6, 5, 244, 54)
+      ctx.fillStyle = PLAZA_PALETTE.ink
+      ctx.font = 'bold 34px Georgia, serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(name, 128, 34, 225)
+      map = new THREE.CanvasTexture(canvas)
+      map.colorSpace = THREE.SRGBColorSpace
+      map.anisotropy = 4
+    }
   }
-  return m
+  return new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : PLAZA_PALETTE.cream, map, roughness: 0.88 })
+}
+
+const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89 })
+const signFace = new THREE.PlaneGeometry(SIGN.w, SIGN.len)
+const accents = new Map<string, { awning: THREE.BufferGeometry; sign: THREE.MeshStandardMaterial }>()
+
+function getAccent(id: string) {
+  const cached = accents.get(id)
+  if (cached) return cached
+  const spec = SHOPFRONT_ACCENTS[id]
+  if (!spec) return null
+  const strips: THREE.BufferGeometry[] = []
+  const w = AWNING_W / 8
+  for (let i = 0; i < 8; i++) {
+    const x = AWNING_X - AWNING_W / 2 + (i + 0.5) * w
+    const color = new THREE.Color(i % 2 ? PLAZA_PALETTE.cream : spec.color)
+    const pieces = [
+      new THREE.BoxGeometry(w, 0.025, SLOPE_LEN + 0.04).rotateX(SLOPE_TILT).translate(x, SLOPE.y, SLOPE.z),
+      new THREE.BoxGeometry(w, VALANCE.h, VALANCE.d).translate(x, VALANCE.y, VALANCE.z),
+    ]
+    for (const piece of pieces) {
+      const colors = new Float32Array(piece.attributes.position.count * 3)
+      for (let j = 0; j < colors.length; j += 3) color.toArray(colors, j)
+      piece.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+      strips.push(piece)
+    }
+  }
+  const awning = mergeGeometries(strips)!
+  for (const strip of strips) strip.dispose()
+  const accent = { awning, sign: shopSignMaterial(spec.name, spec.color) }
+  accents.set(id, accent)
+  return accent
 }
 
 /** The accent for one placement, in the body's own transform (manifest scale/rotation/offset). */
 export function ShopfrontAccent({ buildingId, entry }: { buildingId: string; entry: AssetManifestEntry }) {
-  const color = SHOPFRONT_ACCENTS[buildingId]
-  if (!color) return null
+  const accent = getAccent(buildingId)
+  if (!accent) return null
   return (
-    <group position={entry.positionOffset} rotation={entry.rotation} scale={entry.scale} name="shopfront-accent">
-      {/* Sloped awning fabric */}
+    <group position={entry.positionOffset} rotation={entry.rotation} scale={entry.scale} name="shopfront-accent" dispose={null}>
+      <mesh geometry={accent.awning} material={fabric} castShadow />
       <mesh
-        geometry={box}
-        material={material(color)}
-        position={[AWNING_X, SLOPE.y, SLOPE.z]}
-        rotation-x={SLOPE_TILT}
-        scale={[AWNING_W, 0.025, SLOPE_LEN + 0.04]}
-        castShadow
-      />
-      {/* Valance on the front edge */}
-      <mesh
-        geometry={box}
-        material={material(color)}
-        position={[AWNING_X, VALANCE.y, VALANCE.z]}
-        scale={[AWNING_W, VALANCE.h, VALANCE.d]}
-      />
-      {/* Cream sign board on the slope, over the body's blank panel */}
-      <mesh
-        geometry={box}
-        material={material(SIGN_COLOR)}
+        geometry={signFace}
+        material={accent.sign}
         position={[SIGN.x, SLOPE.y + SIGN.lift * Math.cos(SLOPE_TILT), SLOPE.z + SIGN.lift * Math.sin(SLOPE_TILT)]}
-        rotation-x={SLOPE_TILT}
-        scale={[SIGN.w, 0.02, SIGN.len]}
+        rotation-x={SLOPE_TILT - Math.PI / 2}
       />
     </group>
   )

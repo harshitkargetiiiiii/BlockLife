@@ -1,7 +1,11 @@
 import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { createRng, hashString } from '../traffic/routing/routeRng'
+import { glbWindowGlowMaterial } from './materials'
+import { PLAZA_PALETTE } from './plazaPalette'
+import { shopSignMaterial } from './plazaPresentation'
 
 /**
  * Corner Café presentation (issue #73). Purely visual and scoped to ONE placement,
@@ -20,13 +24,14 @@ import { createRng, hashString } from '../traffic/routing/routeRng'
 
 const PALETTE = {
   plaster: '#ece0c8',
-  terracotta: '#b5543a',
+  terracotta: PLAZA_PALETTE.terracotta,
   stone: '#d2c8b6',
   roof: '#56514c',
   frame: '#2e3a35',
   glass: '#7f98a3',
+  litGlass: '#7f98a3',
   wood: '#5a3a28',
-  cream: '#f3ead8',
+  cream: PLAZA_PALETTE.cream,
   lamp: '#ffd9a0',
 } as const
 type Part = keyof typeof PALETTE
@@ -47,10 +52,10 @@ function box(p: Pieces, part: Part, [x0, x1]: [number, number], [y0, y1]: [numbe
 }
 
 /** A framed window on the +z face: recessed glass, dark frame, optional mullion/transom, sill. */
-function frontWindow(p: Pieces, x0: number, x1: number, y0: number, y1: number, opts: { mullion?: boolean; transom?: number; sill?: Part } = {}) {
+function frontWindow(p: Pieces, x0: number, x1: number, y0: number, y1: number, opts: { mullion?: boolean; transom?: number; sill?: Part; lit?: boolean } = {}) {
   const z = 2.05
   const f = 0.06
-  box(p, 'glass', [x0, x1], [y0, y1], [z, z + 0.02])
+  box(p, opts.lit ? 'litGlass' : 'glass', [x0, x1], [y0, y1], [z, z + 0.02])
   box(p, 'frame', [x0 - f, x1 + f], [y0 - f, y0], [z, z + 0.1])
   box(p, 'frame', [x0 - f, x1 + f], [y1, y1 + f], [z, z + 0.1])
   box(p, 'frame', [x0 - f, x0], [y0, y1], [z, z + 0.1])
@@ -61,10 +66,10 @@ function frontWindow(p: Pieces, x0: number, x1: number, y0: number, y1: number, 
 }
 
 /** The same on the −x face (the side the fixed camera sees), recessed into the wall. */
-function sideWindow(p: Pieces, z0: number, z1: number, y0: number, y1: number, opts: { mullion?: boolean; sill?: Part } = {}) {
+function sideWindow(p: Pieces, z0: number, z1: number, y0: number, y1: number, opts: { mullion?: boolean; sill?: Part; lit?: boolean } = {}) {
   const x = -2.62
   const f = 0.06
-  box(p, 'glass', [x - 0.02, x], [y0, y1], [z0, z1])
+  box(p, opts.lit ? 'litGlass' : 'glass', [x - 0.02, x], [y0, y1], [z0, z1])
   box(p, 'frame', [x - 0.1, x], [y0 - f, y0], [z0 - f, z1 + f])
   box(p, 'frame', [x - 0.1, x], [y1, y1 + f], [z0 - f, z1 + f])
   box(p, 'frame', [x - 0.1, x], [y0, y1], [z0 - f, z0])
@@ -110,7 +115,7 @@ function buildCafePieces(): Pieces {
   box(p, 'terracotta', [-2.45, -0.62], [0.2, 0.72], [2.05, 2.2])
   box(p, 'terracotta', [0.62, 2.45], [0.2, 0.72], [2.05, 2.2])
   box(p, 'frame', [-2.45, 2.45], [2.5, 2.62], [2.05, 2.22])
-  frontWindow(p, -2.3, -0.8, 0.8, 2.44, { mullion: true, transom: 2.05 })
+  frontWindow(p, -2.3, -0.8, 0.8, 2.44, { mullion: true, transom: 2.05, lit: true })
   frontWindow(p, 0.8, 2.3, 0.8, 2.44, { mullion: true, transom: 2.05 })
   // Recessed half-glazed door with its frame, a stone threshold step and two lanterns.
   box(p, 'wood', [-0.5, 0.5], [0.2, 2.34], [1.9, 1.96])
@@ -129,14 +134,14 @@ function buildCafePieces(): Pieces {
   box(p, 'cream', [-1.7, 1.7], [2.98, 3.26], [2.2, 2.23])
   // Upper storey: three framed windows with stone sills, and a string course under them.
   box(p, 'stone', [-2.62, 2.62], [3.38, 3.44], [2.05, 2.16])
-  for (const x of [-1.65, 0, 1.65]) frontWindow(p, x - 0.36, x + 0.36, 3.56, 4.08, { mullion: true, sill: 'stone' })
+  for (const x of [-1.65, 0, 1.65]) frontWindow(p, x - 0.36, x + 0.36, 3.56, 4.08, { mullion: true, sill: 'stone', lit: x === 0 })
 
   // ---- Side street face (−x) ----------------------------------------------------------------
   box(p, 'terracotta', [-2.77, -2.62], [0.2, 0.72], [-1.95, 1.75])
   box(p, 'stone', [-2.73, -2.62], [3.38, 3.44], [-2.4, 2.05])
   sideWindow(p, -1.8, -0.4, 0.8, 2.44, { mullion: true })
-  sideWindow(p, 0.3, 1.6, 0.8, 2.44, { mullion: true })
-  for (const z of [-1.1, 0.95]) sideWindow(p, z - 0.36, z + 0.36, 3.56, 4.08, { mullion: true, sill: 'stone' })
+  sideWindow(p, 0.3, 1.6, 0.8, 2.44, { mullion: true, lit: true })
+  for (const z of [-1.1, 0.95]) sideWindow(p, z - 0.36, z + 0.36, 3.56, 4.08, { mullion: true, sill: 'stone', lit: z === -1.1 })
 
   // ---- Striped canvas awning over the storefront ------------------------------------------
   // Slopes from the wall at y 2.8 down to a valance edge at y 2.48, z 2.95.
@@ -157,6 +162,8 @@ function buildCafePieces(): Pieces {
 }
 
 let cafeMeshes: { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; name: string }[] | null = null
+let cafeSign: THREE.MeshStandardMaterial | undefined
+const cafeSignFace = new THREE.PlaneGeometry(1.16, 0.28)
 
 /** One merged geometry + one material per palette entry, created on first use. */
 function getCafeMeshes() {
@@ -167,12 +174,13 @@ function getCafeMeshes() {
     .map((part) => {
       const geometry = mergeGeometries(pieces[part], false)!
       for (const g of pieces[part]) g.dispose()
+      const glass = part === 'glass' || part === 'litGlass'
       const material = new THREE.MeshStandardMaterial({
         color: PALETTE[part],
-        roughness: part === 'glass' ? 0.2 : part === 'frame' ? 0.55 : 0.85,
-        metalness: part === 'glass' ? 0.1 : 0,
-        emissive: part === 'lamp' ? PALETTE.lamp : part === 'glass' ? '#ffcf8a' : '#000000',
-        emissiveIntensity: part === 'lamp' ? 0.9 : part === 'glass' ? 0.12 : 0,
+        roughness: glass ? 0.2 : part === 'frame' ? 0.55 : 0.85,
+        metalness: glass ? 0.1 : 0,
+        emissive: part === 'lamp' ? PALETTE.lamp : part === 'litGlass' ? '#ffbc76' : '#000000',
+        emissiveIntensity: part === 'lamp' ? 0.9 : 0,
       })
       material.name = `cafe_${part}`
       return { geometry, material, name: `cafe_${part}` }
@@ -182,18 +190,26 @@ function getCafeMeshes() {
 
 /** The café body in its local frame (storefront toward +z). */
 export function CornerCafeBody() {
+  const meshes = getCafeMeshes()
+  const windowGlow = meshes.find((mesh) => mesh.name === 'cafe_litGlass')!.material
+  const sign = cafeSign ??= shopSignMaterial('CORNER CAFÉ', PLAZA_PALETTE.terracotta)
+  useFrame(() => {
+    // Follow the existing window schedule without adding lights or changing other buildings.
+    windowGlow.emissiveIntensity = 0.64 * glbWindowGlowMaterial.opacity
+  })
   return (
-    <group name="corner-cafe-body">
-      {getCafeMeshes().map((m) => (
+    <group name="corner-cafe-body" dispose={null}>
+      {meshes.map((m) => (
         <mesh
           key={m.name}
           name={m.name}
           geometry={m.geometry}
           material={m.material}
-          castShadow={m.name !== 'cafe_glass' && m.name !== 'cafe_lamp'}
+          castShadow={m.name !== 'cafe_glass' && m.name !== 'cafe_litGlass' && m.name !== 'cafe_lamp'}
           receiveShadow
         />
       ))}
+      <mesh geometry={cafeSignFace} material={sign} position={[0, 3.12, 2.233]} receiveShadow />
     </group>
   )
 }
@@ -204,7 +220,7 @@ export function CornerCafeBody() {
 // out to the table set and between the two planters, inside the plaza plane.
 const APRON = { minX: -14.35, maxX: -11.0, minZ: -6.95, maxZ: 0.95 }
 const SLAB = 0.6
-const SLAB_SHADES = ['#d6cab5', '#d1c5ae', '#dacfbb', '#cdc0a9']
+const SLAB_SHADES = ['#e0c39d', '#d9b996', '#e4c8a4', '#d6b591']
 
 let apronTexture: THREE.CanvasTexture | null | undefined
 
@@ -221,7 +237,7 @@ function getApronTexture(): THREE.CanvasTexture | null {
   const ctx = canvas.getContext('2d')
   if (!ctx) return (apronTexture = null)
   const rng = createRng(hashString('corner_cafe_apron'))
-  ctx.fillStyle = '#b6aa95'
+  ctx.fillStyle = '#b29a81'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   const kerb = 0.14 * PX
   const gap = 2
@@ -234,7 +250,7 @@ function getApronTexture(): THREE.CanvasTexture | null {
     }
   }
   // A thin kerb border, only slightly darker than the slabs so the apron edge reads without boxing it in.
-  ctx.strokeStyle = '#a39782'
+  ctx.strokeStyle = '#ad8068'
   ctx.lineWidth = kerb
   ctx.strokeRect(kerb / 2, kerb / 2, canvas.width - kerb, canvas.height - kerb)
   const texture = new THREE.CanvasTexture(canvas)
@@ -269,8 +285,8 @@ export function CafeFrontPaving() {
 
 const planterBox = new THREE.MeshStandardMaterial({ color: '#4a3a2e', roughness: 0.8 })
 const planterRim = new THREE.MeshStandardMaterial({ color: PALETTE.terracotta, roughness: 0.75 })
-const hedgeMat = new THREE.MeshStandardMaterial({ color: '#4d7843', roughness: 0.95 })
-const bloomMat = new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.7 })
+const hedgeMat = new THREE.MeshStandardMaterial({ color: PLAZA_PALETTE.leaves[0], roughness: 0.95 })
+const bloomMat = new THREE.MeshStandardMaterial({ color: PLAZA_PALETTE.bloom, roughness: 0.7 })
 const planterBoxGeo = new THREE.BoxGeometry(1.34, 0.4, 0.5)
 const planterRimGeo = new THREE.BoxGeometry(1.4, 0.06, 0.56)
 // A clipped box-hedge: a squared, softly rounded block rather than loose balls or a tube.
