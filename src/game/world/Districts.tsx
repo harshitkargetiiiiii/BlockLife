@@ -366,7 +366,6 @@ export function Districts() {
 
 // Shared dressing materials — one each for the whole city.
 const patchMaterial = { color: '#2b2a31' }
-const seamColor = '#c2bcb0'
 const rampColor = '#d8d3c8'
 
 const ROAD_PATCHES: [number, number, number, number, number][] = [
@@ -389,9 +388,6 @@ const CURB_RAMPS: [number, number][] = [
   [43.6, 12],
   [52.4, 12],
 ]
-
-/** Plaza seam grid lines (subtle pavement texture). */
-const PLAZA_SEAMS = [-14, -7, 0, 7, 14]
 
 /**
  * City Life Density v1 dressing: pavement texture, entrance decals for the
@@ -418,22 +414,6 @@ function CityDressing() {
           <meshStandardMaterial color={patchMaterial.color} />
         </mesh>
       ))}
-
-      {/* Plaza pavement seams */}
-      <group name="plaza-seams">
-        {PLAZA_SEAMS.map((v) => (
-          <group key={v}>
-            <mesh rotation-x={-Math.PI / 2} position={[v, 0.028, 0]}>
-              <planeGeometry args={[0.09, 42]} />
-              <meshStandardMaterial color={seamColor} />
-            </mesh>
-            <mesh rotation-x={-Math.PI / 2} position={[0, 0.028, v]}>
-              <planeGeometry args={[42, 0.09]} />
-              <meshStandardMaterial color={seamColor} />
-            </mesh>
-          </group>
-        ))}
-      </group>
 
       {/* Curb ramps at every crossing */}
       {CURB_RAMPS.map(([x, z], i) => (

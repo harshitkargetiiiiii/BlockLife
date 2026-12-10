@@ -266,19 +266,24 @@ export const ASSET_MANIFEST: AssetManifestEntry[] = [
   },
   {
     ...defaults,
-    ...QUATERNIUS,
     id: 'building_gym_01',
     label: 'Block Gym',
     category: 'city',
-    // Pack model: Building_Small_1 (12.5 × 17 × 14.5), depth-fit to 9×9.
-    glbPath: 'assets/models/city/quaternius_building_small_1.glb',
+    // Block Gym: authored in Blender 5.2.5 in the lot's own frame (origin = lot centre at ground,
+    // +z = south), so no scale/rotation/offset. Its south wall (z 3.43) and east wall (x 3.90) sit just
+    // behind the existing window-overlay planes (3.45 / 3.92) and the poster.
+    glbPath: 'assets/models/city/block_gym_01.glb',
     fallbackKey: 'BuildingMesh',
-    scale: [0.62, 0.62, 0.62],
-    positionOffset: [0.62, 0.01, 3.07],
+    scale: [1, 1, 1],
+    rotation: [0, 0, 0],
+    positionOffset: [0, 0, 0],
     labelHeight: 11.8,
-    materialSlots: { wall: ['MI_RedBrick_Pale', 'MI_Concrete'], trim: ['MI_Trim', 'MI_Trim_MetalConcrete'] },
+    materialSlots: { wall: ['MAT_Brick'], trim: ['MAT_Trim'] },
     renderedTopY: 10.5587,
     enabled: true,
+    budget: { maxTriangles: 60000 },
+    attribution: 'BlockLife — original Blender-authored asset (Block Gym pilot)',
+    license: 'Original (project license)',
   },
   {
     ...defaults,

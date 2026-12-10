@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
 import { PROPS } from './cityLayout'
-import { createRng, hashString } from '../traffic/routing/routeRng'
+import { PLAZA_PALETTE } from './plazaPalette'
 
 /**
  * Central Plaza greenery: low shrubs planted in the plaza's three street planters, which shipped
@@ -10,59 +11,57 @@ import { createRng, hashString } from '../traffic/routing/routeRng'
  */
 const PLAZA_PLANTER_IDS = ['prop_street_planter_01', 'prop_street_planter_02', 'prop_street_planter_03'] as const
 
-// Planter soil height at the planter's 0.55 manifest scale, and the shrub's footprint inside it.
-const SOIL_Y = 0.36
-const LEAF = ['#5f8f4a', '#6c9c52', '#557f43']
-const BLOOM = ['#e8927c', '#ffd166', '#c86b85']
-
-interface Puff {
-  pos: [number, number, number]
-  r: number
-  color: string
-}
-
-/** Deterministic puffs for one planter: a leafy mound plus a few blossoms on top. */
-function shrubPuffs(id: string): Puff[] {
-  const rng = createRng(hashString(`plaza_greenery:${id}`))
-  const puffs: Puff[] = []
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rng() * 0.6
-    const d = i === 0 ? 0 : 0.2 + rng() * 0.08
-    puffs.push({
-      pos: [Math.cos(a) * d, SOIL_Y + 0.16 + rng() * 0.08 + (i === 0 ? 0.12 : 0), Math.sin(a) * d],
-      r: i === 0 ? 0.3 : 0.2 + rng() * 0.05,
-      color: LEAF[Math.floor(rng() * LEAF.length)],
-    })
-  }
-  const bloom = BLOOM[Math.floor(rng() * BLOOM.length)]
-  for (let i = 0; i < 4; i++) {
-    const a = rng() * Math.PI * 2
-    puffs.push({ pos: [Math.cos(a) * 0.18, SOIL_Y + 0.5 + rng() * 0.06, Math.sin(a) * 0.18], r: 0.055, color: bloom })
-  }
-  return puffs
-}
-
 export function PlazaGreenery() {
-  const shrubs = useMemo(
+  const leaves = useRef<THREE.InstancedMesh>(null)
+  const flowers = useRef<THREE.InstancedMesh>(null)
+  const planters = useMemo(
     () =>
       PLAZA_PLANTER_IDS.flatMap((id) => {
         const prop = PROPS.find((p) => p.id === id)
-        return prop ? [{ id, position: prop.position, puffs: shrubPuffs(id) }] : []
+        return prop ? [prop.position] : []
       }),
     [],
   )
+  useLayoutEffect(() => {
+    const leafMesh = leaves.current
+    const flowerMesh = flowers.current
+    if (!leafMesh || !flowerMesh) return
+    const pose = new THREE.Object3D()
+    const color = new THREE.Color()
+    planters.forEach(([x, z], j) => {
+      for (let i = 0; i < 3; i++) {
+        const dx = (i - 1) * 0.37
+        pose.position.set(x + dx, i === 1 ? 0.59 : 0.54, z + (i === 1 ? 0.045 : -0.025))
+        pose.scale.set(0.255, i === 1 ? 0.235 : 0.195, 0.245)
+        pose.rotation.y = i * 0.79 + j * 0.53
+        pose.updateMatrix()
+        leafMesh.setMatrixAt(j * 3 + i, pose.matrix)
+        leafMesh.setColorAt(j * 3 + i, color.set(PLAZA_PALETTE.leaves[(i + j) % 3]))
+        for (let k = 0; k < 2; k++) {
+          pose.position.set(x + dx + (k ? 0.09 : -0.075), i === 1 ? 0.808 : 0.718, z + (k ? -0.02 : 0.095))
+          pose.scale.setScalar(k ? 0.041 : 0.053)
+          pose.updateMatrix()
+          flowerMesh.setMatrixAt(j * 6 + i * 2 + k, pose.matrix)
+        }
+      }
+    })
+    leafMesh.instanceMatrix.needsUpdate = true
+    if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true
+    flowerMesh.instanceMatrix.needsUpdate = true
+    leafMesh.computeBoundingSphere()
+    flowerMesh.computeBoundingSphere()
+  }, [planters])
+
   return (
     <group name="plaza-greenery">
-      {shrubs.map((s) => (
-        <group key={s.id} position={[s.position[0], 0, s.position[1]]}>
-          {s.puffs.map((p, i) => (
-            <mesh key={i} position={p.pos} castShadow>
-              <icosahedronGeometry args={[p.r, 1]} />
-              <meshStandardMaterial color={p.color} roughness={0.85} flatShading />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      <instancedMesh ref={leaves} args={[undefined, undefined, planters.length * 3]} castShadow>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshStandardMaterial roughness={0.9} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={flowers} args={[undefined, undefined, planters.length * 6]}>
+        <icosahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial color={PLAZA_PALETTE.bloom} roughness={0.85} flatShading />
+      </instancedMesh>
     </group>
   )
 }
